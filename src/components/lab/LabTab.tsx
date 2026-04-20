@@ -1,7 +1,8 @@
 import { motion, AnimatePresence } from "framer-motion";
 import { useState } from "react";
-import { Sparkles, ShoppingBag, X, Play, Music2, Mic2 } from "lucide-react";
+import { Sparkles, ShoppingBag, X, Play, Music2, Mic2, MapPin } from "lucide-react";
 import { useArtistLab, type RhymeSuggestion } from "@/hooks/useArtistLab";
+import { HighlightedDoc } from "@/components/lab/HighlightedDoc";
 
 type Drawer = null | "rhyme" | "beats";
 
@@ -15,7 +16,7 @@ export const LabTab = () => {
   const {
     doc, setDoc, seedWord, setSeedWord, suggestions,
     beats, activeBeat, setActiveBeatId, insertWord,
-    wordCount, lineCount,
+    wordCount, lineCount, multisyllabicWords, sessionLocation,
   } = useArtistLab();
 
   const [drawer, setDrawer] = useState<Drawer>(null);
@@ -52,6 +53,29 @@ export const LabTab = () => {
         </div>
       </button>
 
+      {/* Session location strip — populated when user checks in via The Circuit */}
+      <div
+        className={`mb-3 rounded-2xl px-3 py-2.5 flex items-center gap-2.5 border text-left transition-colors ${
+          sessionLocation
+            ? "bg-primary/10 border-primary/30"
+            : "bg-surface/50 border-border/50"
+        }`}
+      >
+        <span className={`h-8 w-8 rounded-lg grid place-items-center shrink-0 ${
+          sessionLocation ? "bg-gradient-helix shadow-glow-blue" : "bg-secondary"
+        }`}>
+          <MapPin size={14} className={sessionLocation ? "text-primary-foreground" : "text-muted-foreground"} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
+            Session Location
+          </p>
+          <p className="text-sm font-semibold truncate">
+            {sessionLocation ? `${sessionLocation.venueName} · ${sessionLocation.area}` : "Untagged — check-in via The Circuit"}
+          </p>
+        </div>
+      </div>
+
       {/* Doc editor */}
       <div className="rounded-3xl bg-surface/70 chaos-border overflow-hidden shadow-card">
         <div className="flex items-center justify-between px-4 py-2.5 border-b border-border/40">
@@ -59,16 +83,19 @@ export const LabTab = () => {
             <Mic2 size={11} className="text-accent" /> untitled · v1
           </span>
           <span className="text-[10px] font-mono text-muted-foreground">
-            {wordCount} words · {lineCount} lines
+            {wordCount} words · {lineCount} lines · {multisyllabicWords.size} multi
           </span>
         </div>
-        <textarea
-          value={doc}
-          onChange={(e) => setDoc(e.target.value)}
-          spellCheck={false}
-          className="w-full min-h-[300px] bg-transparent p-4 font-mono text-sm leading-relaxed resize-none outline-none placeholder:text-muted-foreground/60"
-          placeholder="[Verse 1]&#10;Start writing..."
-        />
+        <div className="relative">
+          <HighlightedDoc text={doc} highlights={multisyllabicWords} />
+          <textarea
+            value={doc}
+            onChange={(e) => setDoc(e.target.value)}
+            spellCheck={false}
+            className="relative w-full min-h-[300px] bg-transparent p-4 font-mono text-sm leading-relaxed resize-none outline-none placeholder:text-muted-foreground/60 caret-primary-glow"
+            placeholder="[Verse 1]&#10;Start writing..."
+          />
+        </div>
       </div>
 
       {/* Side action chips */}
