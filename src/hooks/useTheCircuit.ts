@@ -1,8 +1,10 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useGeolocation, distanceMiles, type Coords } from "@/hooks/useGeolocation";
 import { useSessionLocation } from "@/hooks/useSessionLocation";
+import { useCircuitLive } from "@/hooks/useCircuitLive";
 
 export type VenueType = "studio" | "open-mic" | "venue" | "rehearsal";
+export type CircuitMode = "performing" | "recording" | "rehearsing" | "cipher";
 
 export interface VenueHours {
   /** 0 = Sunday … 6 = Saturday. open/close in 24h "HH:MM". null = closed that day. */
@@ -111,10 +113,39 @@ const VENUES: Venue[] = [
     hours: ALWAYS("09:00", "23:59"),
     vibe: 90,
   },
+  {
+    id: "center-staging",
+    name: "Center Staging",
+    description:
+      "Premier rehearsal complex used by major touring acts. Cartage, backline, full PA.",
+    area: "Burbank",
+    type: "rehearsal",
+    phone: "+18188421300",
+    coords: { lat: 34.1781, lng: -118.3273 },
+    hours: ALWAYS("08:00", "23:59"),
+    vibe: 86,
+  },
+  {
+    id: "hotel-cafe",
+    name: "Hotel Café",
+    description:
+      "Hollywood's premier songwriter listening room. Industry showcases nightly.",
+    area: "Hollywood",
+    type: "venue",
+    phone: "+13234617700",
+    coords: { lat: 34.1016, lng: -118.3267 },
+    hours: WEEKLY({ open: "19:00", close: "01:30" }),
+    vibe: 91,
+  },
 ];
 
-const FILTERS = ["all", "studio", "open-mic", "venue", "rehearsal"] as const;
-export type FilterKey = (typeof FILTERS)[number];
+// Maps the high-level mode to the curated venue.type values
+const MODE_TYPES: Record<CircuitMode, VenueType[]> = {
+  performing: ["venue", "open-mic"],
+  recording: ["studio"],
+  rehearsing: ["rehearsal"],
+  cipher: [], // cipher mode shows blasts, not venues
+};
 
 export interface VenueWithMeta extends Venue {
   distance: number;
@@ -143,11 +174,10 @@ const computeStatus = (
     const [ch, cm] = today.close.split(":").map(Number);
     const openMin = oh * 60 + om;
     let closeMin = ch * 60 + cm;
-    // 24/7 sentinel
     if (today.open === "00:00" && today.close === "23:59") {
       return { isOpen: true, nextChange: "Open 24/7" };
     }
-    if (closeMin <= openMin) closeMin += 24 * 60; // wraps past midnight
+    if (closeMin <= openMin) closeMin += 24 * 60;
     if (cur >= openMin && cur < closeMin) {
       return { isOpen: true, nextChange: `Closes ${fmtTime(today.close)}` };
     }
@@ -156,7 +186,6 @@ const computeStatus = (
     }
   }
 
-  // Find the next open day within the week
   for (let i = 1; i <= 7; i++) {
     const d = (day + i) % 7;
     const slot = hours[d];
@@ -168,13 +197,62 @@ const computeStatus = (
   return { isOpen: false, nextChange: "Closed" };
 };
 
+// Tiny mock geocoder — recognises a handful of Valley zips & area names so the
+// search bar feels real. Falls back to user GPS center if no match.
+const ZIP_INDEX: Record<string, { area: string; coords: Coords }> = {
+  "91604": { area: "Studio City", coords: { lat: 34.1436, lng: -118.4017 } },
+  "91423": { area: "Sherman Oaks", coords: { lat: 34.1511, lng: -118.4489 } },
+  "91356": { area: "Tarzana", coords: { lat: 34.1716, lng: -118.5526 } },
+  "91601": { area: "North Hollywood", coords: { lat: 34.1684, lng: -118.3766 } },
+  "91505": { area: "Burbank", coords: { lat: 34.1781, lng: -118.3273 } },
+  "90028": { area: "Hollywood", coords: { lat: 34.1016, lng: -118.3267 } },
+  "90036": { area: "Fairfax", coords: { lat: 34.0823, lng: -118.3633 } },
+};
+const NAME_INDEX: { match: RegExp; area: string; coords: Coords }[] = [
+  { match: /studio city/i, area: "Studio City", coords: { lat: 34.1436, lng: -118.4017 } },
+  { match: /sherman oaks/i, area: "Sherman Oaks", coords: { lat: 34.1511, lng: -118.4489 } },
+  { match: /tarzana/i, area: "Tarzana", coords: { lat: 34.1716, lng: -118.5526 } },
+  { match: /(north hollywood|noho)/i, area: "North Hollywood", coords: { lat: 34.1684, lng: -118.3766 } },
+  { match: /burbank/i, area: "Burbank", coords: { lat: 34.1781, lng: -118.3273 } },
+  { match: /hollywood/i, area: "Hollywood", coords: { lat: 34.1016, lng: -118.3267 } },
+  { match: /(fairfax|la brea|wehst|west hollywood|weho)/i, area: "Fairfax", coords: { lat: 34.0823, lng: -118.3633 } },
+];
+
+export const mockGeocode = (q: string): { area: string; coords: Coords } | null => {
+  const trimmed = q.trim();
+  if (!trimmed) return null;
+  if (ZIP_INDEX[trimmed]) return ZIP_INDEX[trimmed];
+  for (const n of NAME_INDEX) if (n.match.test(trimmed)) return { area: n.area, coords: n.coords };
+  return null;
+};
+
 export const useTheCircuit = () => {
-  const { coords, status, usingFallback } = useGeolocation();
+  const { coords: gpsCoords, status, usingFallback } = useGeolocation();
   const setSessionLocation = useSessionLocation((s) => s.setLocation);
   const sessionLocation = useSessionLocation((s) => s.location);
 
+  const pulses = useCircuitLive((s) => s.pulses);
+  const ciphers = useCircuitLive((s) => s.ciphers);
+  const addPulse = useCircuitLive((s) => s.addPulse);
+  const blastCipher = useCircuitLive((s) => s.blastCipher);
+  const prune = useCircuitLive((s) => s.prune);
+
+  // Prune expired ciphers every minute
+  useEffect(() => {
+    prune();
+    const id = setInterval(prune, 60_000);
+    return () => clearInterval(id);
+  }, [prune]);
+
+  const [mode, setMode] = useState<CircuitMode>("performing");
+  const [search, setSearch] = useState("");
+  const [searchedCenter, setSearchedCenter] = useState<{ area: string; coords: Coords } | null>(null);
+
+  // The map's effective center: searched location if any, otherwise GPS / fallback
+  const center = searchedCenter?.coords ?? gpsCoords;
+  const centerLabel = searchedCenter?.area ?? (usingFallback ? "Studio City" : "Your location");
+
   const [selectedId, setSelectedId] = useState<string>(VENUES[0].id);
-  const [filter, setFilter] = useState<FilterKey>("all");
   const RADIUS_MILES = 20;
 
   const enriched = useMemo<VenueWithMeta[]>(() => {
@@ -182,24 +260,39 @@ export const useTheCircuit = () => {
       const { isOpen, nextChange } = computeStatus(v.hours);
       return {
         ...v,
-        distance: distanceMiles(coords, v.coords),
+        distance: distanceMiles(center, v.coords),
         isOpen,
         nextChange,
       };
     })
       .filter((v) => v.distance <= RADIUS_MILES)
       .sort((a, b) => a.distance - b.distance);
-  }, [coords]);
+  }, [center]);
 
-  const venues = useMemo(
-    () => (filter === "all" ? enriched : enriched.filter((v) => v.type === filter)),
-    [enriched, filter]
-  );
+  const visibleVenues = useMemo(() => {
+    if (mode === "cipher") return [];
+    const types = MODE_TYPES[mode];
+    return enriched.filter((v) => types.includes(v.type));
+  }, [enriched, mode]);
 
   const selected = useMemo(
-    () => enriched.find((v) => v.id === selectedId) ?? enriched[0],
-    [enriched, selectedId]
+    () =>
+      visibleVenues.find((v) => v.id === selectedId) ??
+      visibleVenues[0] ??
+      enriched[0],
+    [visibleVenues, enriched, selectedId]
   );
+
+  const submitSearch = (q?: string) => {
+    const query = q ?? search;
+    const result = mockGeocode(query);
+    if (result) setSearchedCenter(result);
+    else setSearchedCenter(null);
+  };
+  const clearSearch = () => {
+    setSearch("");
+    setSearchedCenter(null);
+  };
 
   const checkIn = (v: VenueWithMeta) => {
     setSessionLocation({
@@ -208,23 +301,60 @@ export const useTheCircuit = () => {
       area: v.area,
       checkedInAt: Date.now(),
     });
+    addPulse({
+      id: "me",
+      handle: "@you",
+      coords: v.coords,
+      venueId: v.id,
+      venueName: v.name,
+      checkedInAt: Date.now(),
+    });
   };
 
-  const directionsUrl = (v: VenueWithMeta) =>
+  const blast = (note: string) => {
+    return blastCipher({
+      handle: "@you",
+      coords: center,
+      area: centerLabel,
+      note: note || "Cypher live — pull up",
+    });
+  };
+
+  const directionsUrl = (v: { coords: Coords }) =>
     `https://www.google.com/maps/dir/?api=1&destination=${v.coords.lat},${v.coords.lng}&travelmode=driving`;
 
   return {
-    venues,
+    // mode + search
+    mode,
+    setMode,
+    search,
+    setSearch,
+    submitSearch,
+    clearSearch,
+    searchedCenter,
+    centerLabel,
+
+    // venues
+    venues: visibleVenues,
     allVenues: enriched,
     selected,
     selectedId,
     setSelectedId,
-    filter,
-    setFilter,
-    coords,
+
+    // location
+    center,
+    coords: center,
+    gpsCoords,
     geoStatus: status,
     usingFallback,
     radiusMiles: RADIUS_MILES,
+
+    // community
+    pulses,
+    ciphers,
+    blast,
+
+    // session
     checkIn,
     sessionLocation,
     directionsUrl,
