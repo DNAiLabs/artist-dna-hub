@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
+import { useSessionLocation } from "@/hooks/useSessionLocation";
 
 export interface RhymeSuggestion {
   word: string;
@@ -74,6 +75,19 @@ export const useArtistLab = () => {
   const wordCount = useMemo(() => doc.trim().split(/\s+/).filter(Boolean).length, [doc]);
   const lineCount = useMemo(() => doc.split("\n").filter(Boolean).length, [doc]);
 
+  // Multisyllabic detection: words with 3+ vowel groups, used to highlight in editor.
+  const multisyllabicWords = useMemo(() => {
+    const out = new Set<string>();
+    const tokens = doc.toLowerCase().match(/[a-z']{3,}/g) ?? [];
+    for (const t of tokens) {
+      const groups = t.match(/[aeiouy]+/g) ?? [];
+      if (groups.length >= 3) out.add(t);
+    }
+    return out;
+  }, [doc]);
+
+  const sessionLocation = useSessionLocation((s) => s.location);
+
   return {
     doc,
     setDoc,
@@ -86,5 +100,7 @@ export const useArtistLab = () => {
     insertWord,
     wordCount,
     lineCount,
+    multisyllabicWords,
+    sessionLocation,
   };
 };
