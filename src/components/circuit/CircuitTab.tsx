@@ -2,18 +2,13 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useMemo, useState } from "react";
 import {
   MapPin, Phone, Navigation, CheckCircle2, Sparkles, Clock,
-  Search, X, Mic2, Music2, Drum, Flame, Radio, Users,
+  Search, X, Flame, Radio, Users,
 } from "lucide-react";
 import { useTheCircuit, type CircuitMode, type VenueWithMeta } from "@/hooks/useTheCircuit";
 import type { Coords } from "@/hooks/useGeolocation";
 import type { LivePulse, CipherBlast } from "@/hooks/useCircuitLive";
+import { CommandCenter } from "@/components/circuit/CommandCenter";
 
-const MODE_TABS: { key: CircuitMode; label: string; Icon: typeof Mic2 }[] = [
-  { key: "performing", label: "Performing", Icon: Mic2 },
-  { key: "recording", label: "Recording", Icon: Music2 },
-  { key: "rehearsing", label: "Rehearsing", Icon: Drum },
-  { key: "cipher", label: "Cipher", Icon: Flame },
-];
 
 /** Project a GPS coord onto the SVG canvas, centered on `user`. */
 const project = (user: Coords, v: Coords, radiusMiles: number) => {
