@@ -43,6 +43,11 @@ export const CircuitTab = () => {
   const [cipherSheetOpen, setCipherSheetOpen] = useState(false);
   const [cipherNote, setCipherNote] = useState("");
   const [activeCipherId, setActiveCipherId] = useState<string | null>(null);
+  const [selectedDate, setSelectedDate] = useState<Date>(() => {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    return d;
+  });
 
   const handleCheckIn = (v: VenueWithMeta) => {
     checkIn(v);
