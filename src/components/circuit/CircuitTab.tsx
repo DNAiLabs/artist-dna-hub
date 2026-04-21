@@ -1,27 +1,15 @@
 import { motion, AnimatePresence } from "framer-motion";
-import { useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   MapPin, Phone, Navigation, CheckCircle2, Sparkles, Clock,
   Search, X, Flame, Radio, Users,
 } from "lucide-react";
 import { useTheCircuit, type CircuitMode, type VenueWithMeta } from "@/hooks/useTheCircuit";
 import type { Coords } from "@/hooks/useGeolocation";
-import type { LivePulse, CipherBlast } from "@/hooks/useCircuitLive";
+import type { CipherBlast } from "@/hooks/useCircuitLive";
 import { CommandCenter } from "@/components/circuit/CommandCenter";
-
-
-/** Project a GPS coord onto the SVG canvas, centered on `user`. */
-const project = (user: Coords, v: Coords, radiusMiles: number) => {
-  const dLat = (v.lat - user.lat) * 69;
-  const dLng = (v.lng - user.lng) * 69 * Math.cos((user.lat * Math.PI) / 180);
-  const scale = 0.4 / radiusMiles;
-  const x = 0.5 + dLng * scale;
-  const y = 0.5 - dLat * scale;
-  return {
-    x: Math.max(0.05, Math.min(0.95, x)),
-    y: Math.max(0.06, Math.min(0.94, y)),
-  };
-};
+import { DarkMap } from "@/components/circuit/DarkMap";
+import { VenueDrawer } from "@/components/circuit/VenueDrawer";
 
 const sinceLabel = (ts: number) => {
   const mins = Math.max(1, Math.round((Date.now() - ts) / 60000));
@@ -49,6 +37,19 @@ export const CircuitTab = () => {
     return d;
   });
 
+  // Measure available area beneath the fixed header (Command Center + Search).
+  // The drawer needs an explicit pixel height so it can snap correctly.
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [stageHeight, setStageHeight] = useState(0);
+  useEffect(() => {
+    if (!stageRef.current) return;
+    const ro = new ResizeObserver(([entry]) => {
+      setStageHeight(entry.contentRect.height);
+    });
+    ro.observe(stageRef.current);
+    return () => ro.disconnect();
+  }, []);
+
   const handleCheckIn = (v: VenueWithMeta) => {
     checkIn(v);
     setSelectedId(v.id);
@@ -64,23 +65,9 @@ export const CircuitTab = () => {
     setTimeout(() => setActiveCipherId(null), 2500);
   };
 
-  // What renders on the map
-  const venueProjections = useMemo(
-    () => venues.map((v) => ({ id: v.id, ...project(center, v.coords, radiusMiles) })),
-    [venues, center, radiusMiles]
-  );
-  const pulseProjections = useMemo(
-    () => pulses.map((p) => ({ ...p, ...project(center, p.coords, radiusMiles) })),
-    [pulses, center, radiusMiles]
-  );
-  const cipherProjections = useMemo(
-    () => ciphers.map((c) => ({ ...c, ...project(center, c.coords, radiusMiles) })),
-    [ciphers, center, radiusMiles]
-  );
-
   return (
     <div className="flex flex-col h-[calc(100vh-4rem)] overflow-hidden">
-      {/* ===== Command Center: Date strip + Pill nav ===== */}
+      {/* ===== FIXED TOP: Command Center (calendar + Stage/Booth/Rehearsal pills) ===== */}
       <CommandCenter
         selectedDate={selectedDate}
         onSelectDate={setSelectedDate}
@@ -88,8 +75,8 @@ export const CircuitTab = () => {
         onSelectMode={setMode}
       />
 
-      {/* ===== Search + Cipher toggle ===== */}
-      <div className="px-5 pt-3 pb-2.5 border-b border-border/40 z-20 bg-background/40">
+      {/* ===== FIXED TOP: Search + Cipher toggle ===== */}
+      <div className="px-5 pt-3 pb-2.5 border-b border-border/40 z-20 bg-background/60 backdrop-blur-xl">
         <form
           onSubmit={(e) => { e.preventDefault(); submitSearch(); }}
           className="relative"
@@ -140,231 +127,137 @@ export const CircuitTab = () => {
         </div>
       </div>
 
-      {/* ===== Top half: Map ===== */}
-      <div className="relative h-[42%] min-h-[280px] overflow-hidden border-b border-border/40">
-        <svg viewBox="0 0 400 400" className="absolute inset-0 h-full w-full" preserveAspectRatio="xMidYMid slice">
-          <defs>
-            <pattern id="cgrid" width="32" height="32" patternUnits="userSpaceOnUse">
-              <path d="M 32 0 L 0 0 0 32" fill="none" stroke="hsl(230 25% 16%)" strokeWidth="0.5" />
-            </pattern>
-            <radialGradient id="cmapGlow" cx="0.5" cy="0.5">
-              <stop offset="0%" stopColor="hsl(208 65% 66%)" stopOpacity="0.18" />
-              <stop offset="100%" stopColor="hsl(230 33% 7%)" stopOpacity="0" />
-            </radialGradient>
-            <radialGradient id="cradius" cx="0.5" cy="0.5">
-              <stop offset="0%" stopColor="hsl(208 65% 66%)" stopOpacity="0.10" />
-              <stop offset="80%" stopColor="hsl(208 65% 66%)" stopOpacity="0.02" />
-              <stop offset="100%" stopColor="hsl(208 65% 66%)" stopOpacity="0" />
-            </radialGradient>
-          </defs>
-          <rect width="400" height="400" fill="hsl(230 33% 7%)" />
-          <rect width="400" height="400" fill="url(#cgrid)" />
-          <rect width="400" height="400" fill="url(#cmapGlow)" />
-          {/* Stylized freeways */}
-          <path d="M 0 180 Q 200 120 400 220" stroke="hsl(208 65% 66%)" strokeWidth="1.5" fill="none" opacity="0.22" strokeDasharray="6 4" />
-          <path d="M 60 0 Q 100 200 180 400" stroke="hsl(356 95% 46%)" strokeWidth="1.5" fill="none" opacity="0.18" strokeDasharray="6 4" />
-          {/* Radius rings centered on user */}
-          <circle cx="200" cy="200" r="160" fill="url(#cradius)" stroke="hsl(208 65% 66%)" strokeWidth="1" strokeDasharray="3 5" opacity="0.35" />
-          <circle cx="200" cy="200" r="80" stroke="hsl(208 65% 66%)" strokeWidth="0.6" strokeDasharray="2 6" fill="none" opacity="0.25" />
-        </svg>
+      {/* ===== STAGE: map background + drawer overlay ===== */}
+      <div ref={stageRef} className="relative flex-1 overflow-hidden">
+        {/* Map BACKGROUND — Stage / Booth / Rehearsal pins filtered by mode */}
+        <DarkMap
+          center={center}
+          radiusMiles={radiusMiles}
+          venues={venues}
+          pulses={pulses}
+          ciphers={ciphers}
+          selectedId={selectedId}
+          onSelectVenue={setSelectedId}
+          activeCipherId={activeCipherId}
+          onSelectCipher={setActiveCipherId}
+          showVenues={mode !== "cipher"}
+        />
 
-        {/* Venue pins */}
-        {mode !== "cipher" && venueProjections.map((proj) => {
-          const v = venues.find((x) => x.id === proj.id);
-          if (!v) return null;
-          const isActive = v.id === selectedId;
-          return (
-            <button
-              key={v.id}
-              onClick={() => setSelectedId(v.id)}
-              className="absolute -translate-x-1/2 -translate-y-1/2"
-              style={{ left: `${proj.x * 100}%`, top: `${proj.y * 100}%` }}
-              aria-label={v.name}
-            >
-              <motion.div
-                animate={{ scale: isActive ? 1.18 : 1 }}
-                transition={{ type: "spring", stiffness: 400, damping: 22 }}
-                className="relative"
-              >
-                {isActive && <span className="absolute inset-0 -m-3 rounded-full bg-primary/40 animate-ping" />}
-                <div
-                  className={`relative h-9 w-9 rounded-full grid place-items-center border-2 ${
-                    isActive
-                      ? "bg-primary border-primary-glow shadow-glow-blue"
-                      : v.isOpen
-                        ? "bg-surface-elevated border-primary/50 shadow-card"
-                        : "bg-surface-elevated border-border shadow-card opacity-80"
-                  }`}
-                >
-                  <MapPin size={14} className={isActive ? "text-primary-foreground" : "text-primary-glow"} fill="currentColor" />
-                </div>
-                {isActive && (
-                  <span className="absolute top-full left-1/2 -translate-x-1/2 mt-1 whitespace-nowrap text-[9px] font-mono uppercase tracking-wider text-foreground bg-background/85 px-1.5 py-0.5 rounded border border-border/60">
-                    {v.name}
-                  </span>
-                )}
-              </motion.div>
-            </button>
-          );
-        })}
-
-        {/* Live user pulses (blue) */}
-        {pulseProjections.map((p) => (
-          <PulseDot key={p.id} pulse={p} />
-        ))}
-
-        {/* Cipher blasts (red) */}
-        {cipherProjections.map((c) => (
-          <CipherDot
-            key={c.id}
-            cipher={c}
-            highlight={activeCipherId === c.id}
-            onClick={() => setActiveCipherId(c.id)}
-          />
-        ))}
-
-        {/* You-are-here */}
-        <div className="absolute" style={{ left: "50%", top: "50%", transform: "translate(-50%, -50%)" }}>
-          <span className="relative block h-3.5 w-3.5 rounded-full bg-primary-glow shadow-glow-blue ring-2 ring-background" />
-          <span className="absolute inset-0 -m-2 rounded-full bg-primary/30 animate-ping" />
-        </div>
-
-        {/* Cipher blast FAB (only on cipher tab) */}
+        {/* Cipher blast FAB (only on cipher tab) — sits ABOVE the map, BELOW the drawer */}
         {mode === "cipher" && (
           <button
             onClick={() => setCipherSheetOpen(true)}
-            className="absolute right-4 bottom-4 h-12 px-4 rounded-full bg-accent text-accent-foreground shadow-glow-red flex items-center gap-2 text-xs font-bold uppercase tracking-wider"
+            className="absolute right-4 top-4 h-11 px-4 rounded-full bg-accent text-accent-foreground shadow-glow-red flex items-center gap-2 text-xs font-bold uppercase tracking-wider z-20"
           >
             <Flame size={15} /> Blast Cipher
           </button>
         )}
-      </div>
 
-      {/* ===== Bottom half: list ===== */}
-      <div className="flex-1 overflow-y-auto pb-nav">
-        {mode === "cipher" ? (
-          <CipherList
-            ciphers={ciphers}
-            onSelect={(c) => setActiveCipherId(c.id)}
-            activeId={activeCipherId}
-            directionsUrl={directionsUrl}
-            onOpenBlast={() => setCipherSheetOpen(true)}
-          />
-        ) : (
-          <VenueList
-            venues={venues}
-            selected={selected}
-            selectedId={selectedId}
-            setSelectedId={setSelectedId}
-            handleCheckIn={handleCheckIn}
-            sessionLocation={sessionLocation}
-            directionsUrl={directionsUrl}
-            justCheckedIn={justCheckedIn}
-            radiusMiles={radiusMiles}
-            mode={mode}
-          />
-        )}
-      </div>
-
-      {/* ===== Cipher blast sheet ===== */}
-      <AnimatePresence>
-        {cipherSheetOpen && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              onClick={() => setCipherSheetOpen(false)}
-              className="absolute inset-0 bg-background/70 z-40"
-            />
-            <motion.div
-              initial={{ y: 400 }} animate={{ y: 0 }} exit={{ y: 400 }}
-              transition={{ type: "spring", stiffness: 320, damping: 32 }}
-              className="absolute bottom-0 left-0 right-0 glass-strong rounded-t-3xl border-t border-accent/40 z-50 px-5 pt-4 pb-nav"
-            >
-              <div className="flex items-center justify-between mb-3">
-                <div>
-                  <p className="text-[10px] font-mono uppercase tracking-[0.25em] text-accent-glow flex items-center gap-1.5">
-                    <Flame size={11} /> Blast a Cipher
-                  </p>
-                  <h3 className="text-lg font-bold mt-0.5">Live for 4 hours</h3>
-                </div>
-                <button onClick={() => setCipherSheetOpen(false)} className="h-8 w-8 grid place-items-center rounded-full bg-secondary/80">
-                  <X size={14} />
-                </button>
-              </div>
-              <p className="text-xs text-muted-foreground mb-3">
-                Drops a red pulse at <span className="text-foreground">{centerLabel}</span> for everyone on the app.
-              </p>
-              <textarea
-                value={cipherNote}
-                onChange={(e) => setCipherNote(e.target.value)}
-                rows={2}
-                placeholder="What's the move? (e.g. 'Pull up — open mic at the spot')"
-                className="w-full rounded-2xl bg-surface border border-border p-3 text-sm focus:outline-none focus:border-accent/60 resize-none"
+        {/* Pull-up drawer FOREGROUND */}
+        {stageHeight > 0 && (
+          <VenueDrawer
+            containerHeight={stageHeight}
+            peekHeight={172}
+            topInset={12}
+            header={
+              mode === "cipher" ? (
+                <p className="text-[10px] font-mono uppercase tracking-[0.25em] text-accent-glow flex items-center gap-1.5">
+                  <Flame size={11} /> {ciphers.length} live · 4hr radius
+                </p>
+              ) : (
+                <p className="text-[10px] font-mono uppercase tracking-[0.25em] text-muted-foreground">
+                  {venues.length} spots · {radiusMiles}mi
+                  {selected && (
+                    <span className="ml-2 text-primary-glow normal-case tracking-normal">
+                      · {selected.distance.toFixed(1)} mi closest
+                    </span>
+                  )}
+                </p>
+              )
+            }
+          >
+            {mode === "cipher" ? (
+              <CipherList
+                ciphers={ciphers}
+                onSelect={(c) => setActiveCipherId(c.id)}
+                activeId={activeCipherId}
+                directionsUrl={directionsUrl}
+                onOpenBlast={() => setCipherSheetOpen(true)}
               />
-              <button
-                onClick={handleBlast}
-                className="mt-3 w-full h-12 rounded-2xl bg-accent text-accent-foreground font-bold text-sm shadow-glow-red flex items-center justify-center gap-2"
-              >
-                <Radio size={16} /> Drop the Pulse
-              </button>
-            </motion.div>
-          </>
+            ) : (
+              <VenueList
+                venues={venues}
+                selectedId={selectedId}
+                setSelectedId={setSelectedId}
+                handleCheckIn={handleCheckIn}
+                sessionLocation={sessionLocation}
+                directionsUrl={directionsUrl}
+                justCheckedIn={justCheckedIn}
+                radiusMiles={radiusMiles}
+                mode={mode}
+              />
+            )}
+          </VenueDrawer>
         )}
-      </AnimatePresence>
+
+        {/* ===== Cipher blast sheet ===== */}
+        <AnimatePresence>
+          {cipherSheetOpen && (
+            <>
+              <motion.div
+                initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                onClick={() => setCipherSheetOpen(false)}
+                className="absolute inset-0 bg-background/70 z-40"
+              />
+              <motion.div
+                initial={{ y: 400 }} animate={{ y: 0 }} exit={{ y: 400 }}
+                transition={{ type: "spring", stiffness: 320, damping: 32 }}
+                className="absolute bottom-0 left-0 right-0 glass-strong rounded-t-3xl border-t border-accent/40 z-50 px-5 pt-4 pb-nav"
+              >
+                <div className="flex items-center justify-between mb-3">
+                  <div>
+                    <p className="text-[10px] font-mono uppercase tracking-[0.25em] text-accent-glow flex items-center gap-1.5">
+                      <Flame size={11} /> Blast a Cipher
+                    </p>
+                    <h3 className="text-lg font-bold mt-0.5">Live for 4 hours</h3>
+                  </div>
+                  <button onClick={() => setCipherSheetOpen(false)} className="h-8 w-8 grid place-items-center rounded-full bg-secondary/80">
+                    <X size={14} />
+                  </button>
+                </div>
+                <p className="text-xs text-muted-foreground mb-3">
+                  Drops a red pulse at <span className="text-foreground">{centerLabel}</span> for everyone on the app.
+                </p>
+                <textarea
+                  value={cipherNote}
+                  onChange={(e) => setCipherNote(e.target.value)}
+                  rows={2}
+                  placeholder="What's the move? (e.g. 'Pull up — open mic at the spot')"
+                  className="w-full rounded-2xl bg-surface border border-border p-3 text-sm focus:outline-none focus:border-accent/60 resize-none"
+                />
+                <button
+                  onClick={handleBlast}
+                  className="mt-3 w-full h-12 rounded-2xl bg-accent text-accent-foreground font-bold text-sm shadow-glow-red flex items-center justify-center gap-2"
+                >
+                  <Radio size={16} /> Drop the Pulse
+                </button>
+              </motion.div>
+            </>
+          )}
+        </AnimatePresence>
+      </div>
     </div>
   );
 };
 
-// ============= Map dot subcomponents =============
-
-const PulseDot = ({ pulse }: { pulse: LivePulse & { x: number; y: number } }) => (
-  <div
-    className="absolute -translate-x-1/2 -translate-y-1/2 group"
-    style={{ left: `${pulse.x * 100}%`, top: `${pulse.y * 100}%` }}
-  >
-    <span className="relative block h-2.5 w-2.5 rounded-full bg-primary-glow shadow-glow-blue" />
-    <span className="absolute inset-0 -m-1.5 rounded-full bg-primary/40 animate-ping" />
-    <span className="absolute top-full left-1/2 -translate-x-1/2 mt-1 whitespace-nowrap text-[8px] font-mono text-primary-glow opacity-0 group-hover:opacity-100 transition-opacity">
-      {pulse.handle}
-    </span>
-  </div>
-);
-
-const CipherDot = ({
-  cipher, highlight, onClick,
-}: {
-  cipher: CipherBlast & { x: number; y: number };
-  highlight: boolean;
-  onClick: () => void;
-}) => (
-  <button
-    onClick={onClick}
-    className="absolute -translate-x-1/2 -translate-y-1/2"
-    style={{ left: `${cipher.x * 100}%`, top: `${cipher.y * 100}%` }}
-    aria-label={`Cipher at ${cipher.area}`}
-  >
-    <motion.div
-      animate={{ scale: highlight ? 1.3 : 1 }}
-      transition={{ type: "spring", stiffness: 380, damping: 22 }}
-      className="relative"
-    >
-      <span className="absolute inset-0 -m-2 rounded-full bg-accent/50 animate-ping" />
-      <span className="relative block h-3 w-3 rounded-full bg-accent shadow-glow-red ring-2 ring-background grid place-items-center">
-        <Flame size={6} className="text-accent-foreground" />
-      </span>
-    </motion.div>
-  </button>
-);
-
-// ============= Venue list (bottom half) =============
+// ============= Venue list (drawer body) =============
 
 const VenueList = ({
-  venues, selected, selectedId, setSelectedId,
+  venues, selectedId, setSelectedId,
   handleCheckIn, sessionLocation, directionsUrl,
   justCheckedIn, radiusMiles, mode,
 }: {
   venues: VenueWithMeta[];
-  selected?: VenueWithMeta;
   selectedId: string;
   setSelectedId: (id: string) => void;
   handleCheckIn: (v: VenueWithMeta) => void;
@@ -385,18 +278,7 @@ const VenueList = ({
   }
 
   return (
-    <div className="px-4 pt-3 space-y-2.5">
-      <div className="flex items-center justify-between px-1">
-        <p className="text-[10px] font-mono uppercase tracking-[0.25em] text-muted-foreground">
-          {venues.length} spots · {radiusMiles}mi
-        </p>
-        {selected && (
-          <span className="text-[10px] font-mono text-primary-glow">
-            {selected.distance.toFixed(1)} mi closest
-          </span>
-        )}
-      </div>
-
+    <div className="px-4 pt-1 space-y-2.5">
       {venues.map((v) => {
         const isSelected = v.id === selectedId;
         const isTagged = sessionLocation?.venueId === v.id;
@@ -409,7 +291,7 @@ const VenueList = ({
             className={`rounded-2xl p-3.5 border transition-colors cursor-pointer ${
               isSelected
                 ? "bg-surface-elevated border-primary/50 shadow-glow-blue"
-                : "bg-surface/70 border-border/50"
+                : "bg-surface/80 border-border/50"
             }`}
           >
             <div className="flex items-start gap-3">
@@ -494,7 +376,7 @@ const VenueList = ({
   );
 };
 
-// ============= Cipher list =============
+// ============= Cipher list (drawer body) =============
 
 const CipherList = ({
   ciphers, onSelect, activeId, directionsUrl, onOpenBlast,
@@ -524,12 +406,7 @@ const CipherList = ({
   }
 
   return (
-    <div className="px-4 pt-3 space-y-2.5">
-      <div className="flex items-center justify-between px-1">
-        <p className="text-[10px] font-mono uppercase tracking-[0.25em] text-accent-glow flex items-center gap-1.5">
-          <Flame size={11} /> {ciphers.length} live · 4hr radius
-        </p>
-      </div>
+    <div className="px-4 pt-1 space-y-2.5">
       {ciphers.map((c) => {
         const minsLeft = Math.max(0, Math.round((c.expiresAt - Date.now()) / 60000));
         const isActive = c.id === activeId;
@@ -541,7 +418,7 @@ const CipherList = ({
             className={`rounded-2xl p-3.5 border cursor-pointer ${
               isActive
                 ? "bg-accent/15 border-accent/50 shadow-glow-red"
-                : "bg-surface/70 border-border/50"
+                : "bg-surface/80 border-border/50"
             }`}
           >
             <div className="flex items-start gap-3">
