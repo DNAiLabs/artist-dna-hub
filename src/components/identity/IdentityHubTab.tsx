@@ -1,6 +1,5 @@
 import { motion } from "framer-motion";
-import { Verified, MapPin, Music2, Users } from "lucide-react";
-import heroImg from "@/assets/dantana-hero.jpg";
+import { Verified, MapPin, Music2, Users, ImagePlus } from "lucide-react";
 import perf1 from "@/assets/perf-1.jpg";
 import perf2 from "@/assets/perf-2.jpg";
 import perf3 from "@/assets/perf-3.jpg";
@@ -8,11 +7,10 @@ import perf4 from "@/assets/perf-4.jpg";
 import { DNAHelixScore } from "@/components/identity/DNAHelixScore";
 
 const media = [
-  { src: heroImg, type: "photo" as const, span: "row-span-2" },
-  { src: perf1, type: "video" as const, span: "" },
-  { src: perf2, type: "photo" as const, span: "" },
-  { src: perf3, type: "video" as const, span: "" },
-  { src: perf4, type: "photo" as const, span: "" },
+  { src: perf1, type: "photo" as const, span: "row-span-2" },
+  { src: perf2, type: "video" as const, span: "" },
+  { src: perf3, type: "photo" as const, span: "" },
+  { src: perf4, type: "video" as const, span: "" },
 ];
 
 export const IdentityHubTab = () => {
@@ -26,13 +24,27 @@ export const IdentityHubTab = () => {
         className="relative rounded-3xl overflow-hidden chaos-border shadow-elevated"
       >
         <div className="relative aspect-[4/5]">
-          <img
-            src={heroImg}
-            alt="DanTanaPrilly editorial portrait"
-            width={1024}
-            height={1280}
-            className="absolute inset-0 h-full w-full object-cover"
-          />
+          {/* Headshot placeholder — awaiting upload of Dan Tana Prilutskiy portrait */}
+          <div
+            aria-label="Portrait placeholder for Dan Tana Prilutskiy"
+            className="absolute inset-0 grid place-items-center"
+            style={{
+              background:
+                "radial-gradient(120% 80% at 50% 0%, hsl(208 65% 66% / 0.18), transparent 60%), radial-gradient(120% 80% at 50% 100%, hsl(356 95% 46% / 0.16), transparent 55%), hsl(var(--surface-elevated))",
+            }}
+          >
+            <div className="flex flex-col items-center gap-3 px-6 text-center">
+              <span className="h-16 w-16 rounded-2xl border border-primary/40 bg-surface/70 grid place-items-center shadow-glow-blue">
+                <ImagePlus size={26} className="text-primary-glow" />
+              </span>
+              <p className="text-[10px] font-mono uppercase tracking-[0.3em] text-muted-foreground">
+                Headshot Pending
+              </p>
+              <p className="text-xs text-foreground/70 max-w-[14rem] leading-relaxed">
+                Upload your portrait to lock in the Anchor Artist visual.
+              </p>
+            </div>
+          </div>
           <div className="absolute inset-0 bg-gradient-to-t from-background via-background/70 to-transparent" />
 
           <div className="absolute top-4 left-4 right-4 flex items-start justify-between">
@@ -45,8 +57,8 @@ export const IdentityHubTab = () => {
           </div>
 
           <div className="absolute bottom-0 left-0 right-0 p-5">
-            <h2 className="text-3xl font-bold tracking-tight leading-none">
-              DanTanaPrilly
+            <h2 className="text-[28px] font-bold tracking-tight leading-tight">
+              Dan Tana Prilutskiy
             </h2>
             <p className="text-sm text-muted-foreground mt-1.5 flex items-center gap-1.5">
               <MapPin size={12} className="text-accent" />
