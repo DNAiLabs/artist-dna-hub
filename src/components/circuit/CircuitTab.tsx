@@ -80,9 +80,16 @@ export const CircuitTab = () => {
 
   return (
     <div className="flex flex-col h-[calc(100vh-4rem)] overflow-hidden">
-      {/* ===== Header: Search + Mode tabs ===== */}
-      <div className="px-5 pt-3 pb-2 glass-strong border-b border-border/40 z-30">
-        {/* Search */}
+      {/* ===== Command Center: Date strip + Pill nav ===== */}
+      <CommandCenter
+        selectedDate={selectedDate}
+        onSelectDate={setSelectedDate}
+        mode={mode === "cipher" ? "performing" : mode}
+        onSelectMode={setMode}
+      />
+
+      {/* ===== Search + Cipher toggle ===== */}
+      <div className="px-5 pt-3 pb-2.5 border-b border-border/40 z-20 bg-background/40">
         <form
           onSubmit={(e) => { e.preventDefault(); submitSearch(); }}
           className="relative"
@@ -93,43 +100,33 @@ export const CircuitTab = () => {
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Enter Address or Zip Code"
             inputMode="search"
-            className="w-full h-11 rounded-2xl bg-surface/80 border border-border pl-10 pr-10 text-sm placeholder:text-muted-foreground/70 focus:outline-none focus:border-primary/60 focus:bg-surface transition-colors"
+            className="w-full h-11 rounded-2xl bg-surface/80 border border-border pl-10 pr-28 text-sm placeholder:text-muted-foreground/70 focus:outline-none focus:border-primary/60 focus:bg-surface transition-colors"
           />
-          {(search || searchedCenter) && (
+          <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+            {(search || searchedCenter) && (
+              <button
+                type="button"
+                onClick={clearSearch}
+                className="h-7 w-7 grid place-items-center rounded-full bg-secondary/80 text-muted-foreground"
+                aria-label="Clear search"
+              >
+                <X size={13} />
+              </button>
+            )}
             <button
               type="button"
-              onClick={clearSearch}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 h-7 w-7 grid place-items-center rounded-full bg-secondary/80 text-muted-foreground"
-              aria-label="Clear search"
+              onClick={() => setMode(mode === "cipher" ? "performing" : "cipher")}
+              className={`h-8 px-3 rounded-full flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider transition-colors ${
+                mode === "cipher"
+                  ? "bg-accent text-accent-foreground shadow-glow-red"
+                  : "bg-secondary/80 text-accent-glow border border-accent/40"
+              }`}
+              aria-pressed={mode === "cipher"}
             >
-              <X size={13} />
+              <Flame size={11} /> Cipher
             </button>
-          )}
+          </div>
         </form>
-
-        {/* Mode toggle */}
-        <div className="grid grid-cols-4 gap-1.5 mt-2.5 rounded-2xl bg-surface/60 p-1 border border-border/40">
-          {MODE_TABS.map(({ key, label, Icon }) => {
-            const active = mode === key;
-            const isCipher = key === "cipher";
-            return (
-              <button
-                key={key}
-                onClick={() => setMode(key)}
-                className={`relative flex flex-col items-center justify-center gap-0.5 py-2 rounded-xl text-[10px] font-mono uppercase tracking-wider transition-all ${
-                  active
-                    ? isCipher
-                      ? "bg-accent text-accent-foreground shadow-glow-red"
-                      : "bg-primary text-primary-foreground shadow-glow-blue"
-                    : "text-muted-foreground"
-                }`}
-              >
-                <Icon size={14} className={active ? "" : isCipher ? "text-accent-glow" : "text-primary-glow"} />
-                <span>{label}</span>
-              </button>
-            );
-          })}
-        </div>
 
         <div className="mt-2 flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-muted-foreground">
           <span className="flex items-center gap-1.5">
