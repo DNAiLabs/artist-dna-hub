@@ -24,9 +24,9 @@ export const IdentityHubTab = () => {
         className="relative rounded-3xl overflow-hidden chaos-border shadow-elevated"
       >
         <div className="relative aspect-[4/5]">
-          {/* Headshot placeholder — awaiting upload of Dan Tana Prilutskiy portrait */}
+          {/* Headshot placeholder — awaiting upload of DanTana Prilly portrait */}
           <div
-            aria-label="Portrait placeholder for Dan Tana Prilutskiy"
+            aria-label="Portrait placeholder for DanTana Prilly"
             className="absolute inset-0 grid place-items-center"
             style={{
               background:
@@ -58,7 +58,7 @@ export const IdentityHubTab = () => {
 
           <div className="absolute bottom-0 left-0 right-0 p-5">
             <h2 className="text-[28px] font-bold tracking-tight leading-tight">
-              Dan Tana Prilutskiy
+              DanTana Prilly
             </h2>
             <p className="text-sm text-muted-foreground mt-1.5 flex items-center gap-1.5">
               <MapPin size={12} className="text-accent" />
